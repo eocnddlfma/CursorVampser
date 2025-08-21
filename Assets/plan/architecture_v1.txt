@@ -1,0 +1,114 @@
+패링 나이츠 – 전체 아키텍처 v1 (Unity 6.1)
+
+1) 목표/원칙
+- 의존 방향 단방향: Core/Infra → Gameplay(Systems) → Features(Player/Enemies/Skills) → FX/UI
+- 데이터 주도(ScriptableObject), 이벤트 기반(전조/패링/레벨업), 풀링 우선, 그룹 업데이트
+- 간단 DI(Service Locator)로 서비스 접근, Scene 분리는 Boot(루트) + Game_Arena(게임)
+
+2) 디렉터리/어셈블리/네임스페이스
+- Assets/_Project/Scripts/Runtime/
+  - Core        (Project.Core)        : GameManager, WaveManager, TickBus
+  - Infrastructure (Project.Infrastructure): Bootstrapper, ServiceLocator, PoolManager, ConfigRepo
+  - Combat      (Project.Combat)      : ParryController, AttackTelegraph, Health, Hitbox/Hurtbox
+  - Player      (Project.Player)      : PlayerController, Input, MovementModifiers(경사 보정)
+  - Enemies     (Project.Enemies)     : EnemyBase, Melee/Dasher/Thrower/Elite, BossController
+  - Skills      (Project.Skills)      : AutoSkillSystem, SkillInstance*, Projectile
+  - Progression (Project.Progression) : XpOrb, LevelUpSystem, Upgrades
+  - FX          (Project.FX)          : VFXManager, SFXManager, CameraShake
+  - UI          (Project.UI)          : HUD, BossBar, UpgradePicker, ParryRing
+- Assets/_Project/ScriptableObjects/ : Skill/Enemy/BossPattern/Wave/Upgrade/Settings
+- 어셈블리: Runtime 1개로 시작(간소화), 확장 시 Core/Gameplay/UI 분리 권장
+
+3) 부트/컴포지션 루트
+- 씬: Boot(영구) → Game_Arena(가변, Additive)
+- Boot: `Bootstrapper`가 서비스 초기화 후 `Game_Arena` 로드
+  - ServiceLocator 등록: TimeService, PoolManager, VFX/SFX, ConfigRepository, TickBus
+  - ConfigRepository: ScriptableObject 레지스트리(정의/설정 일괄 참조)
+
+4) 서비스/매니저
+- GameManager(Core)
+  - 세션 타이머, 상태(State: Playing/Paused/Boss/End), 웨이브 게이트, 보스 소환
+  - TickBus에 등록된 시스템들의 업데이트 순서 관리(의존 순서 보장)
+- WaveManager + Spawner
+  - 시간→스폰 테이블 계산, 동시 생존 상한, 정예/보스 타이밍, 안전거리 스폰
+- PoolManager(Infrastructure)
+  - 프리팹별 풀(IPool<T>) 생성/획득/반환, 초기치/상한/확장 정책
+- VFX/SFXManager(FX)
+  - 이벤트 기반 프리셋 재생(패링 결과/전조/히트/보스 진입)
+
+5) 업데이트 오케스트레이션
+- TickBus(Scaled Update) / FixedTickBus(FixedUpdate)
+  - 등록 인터페이스: ITickable.Tick(dt), IFixedTickable.FixedTick(fdt)
+  - 그룹 업데이트: EnemyGroupUpdater(적 25%씩 라운드 로빈)
+- 타임슬로우: Time.timeScale=0.2(0.1s). UI/크로스헤어는 Unscaled 업데이트
+
+6) 전투/패링 이벤트 흐름
+- 공격자(Enemy/Boss/Projectile)가 AttackTelegraph 이벤트 발행
+  - OnTelegraphStarted → OnParryWindow(ParryWindow{start,perfectEnd,guardEnd}) → OnHitFrame
+- ParryController(Player)
+  - 입력 시 상태 전이(Perfect→Guard→Cooldown), 전방 콘(100°)/거리(2.5m) 검사
+  - 유효 시 ResolveParry(Perfect/Guard/Fail) 호출, Health 피해 파이프라인/카운터 실행
+- HealthComponent
+  - 피해 적용 순서: 기본 피해 → 경감/아머 → 가드/퍼펙트 → 상태(스턴/넉백)
+
+7) 플레이어/이동
+- PlayerController
+  - 입력(신규 Input System) → 이동 벡터 산출 → MovementModifiers 적용(경사 보정 nudge)
+  - CharacterController.Move(finalVelocity*dt)
+- MovementModifiers(간단 경사 보정)
+  - 지면 노멀 1회 샘플 → 하강 방향 수평 nudge(0.9 m/s, 상한 0.8 m/s, minSlope 2°)
+  - 패링 중 0.5배 적용
+
+8) 적/보스 AI
+- EnemyBase
+  - 상태: Idle/Chase/Attack/Recover/Dead, NavMeshAgent 또는 CC 기반
+  - 공격 전 AttackTelegraph 발행, 사망 시 XpOrb 드롭
+- BossController
+  - 패턴 타임시트(전조→패링창→히트), 패링 성공 시 스턴/카운터/패턴 캔슬 처리
+
+9) 자동 스킬 시스템
+- AutoSkillSystem(Player 소유)
+  - SkillSlot 배열 관리, 각 SkillInstance.Tick(dt) 호출, 업그레이드/레벨 영향 반영
+- SkillInstance*
+  - OrbitalBlade, NovaPulse, ArcBarrage, ChainSeeker, SentinelOrb, GravityWell
+  - 공통: Initialize(def, ctx), Tick(dt), LevelUp(level)
+  - Projectile/필드형은 PoolManager 경유 생성/반환
+
+10) 데이터/설정(SoA)
+- SkillDefinition, EnemyDefinition, AttackPattern, BossPattern, WaveDefinition, UpgradeDefinition
+- Settings: ParrySettings, MovementSettings(경사), PoolSettings, CameraShakeSettings
+- ConfigRepository가 런타임에 일괄 보관(주소 기반 참조 또는 Inspector 할당)
+
+11) UI
+- HUD(HP/XP/레벨), ParryRing(퍼펙트/가드/쿨다운 표시), BossBar
+- UpgradePicker: 레벨업 시 3중1, 선택 이벤트 → AutoSkillSystem/Stats 반영
+- 이벤트 구독: OnParryResult, OnLevelUp, OnBossPhase 등
+
+12) 레이어/물리
+- Layers: Player, Enemy, PlayerAttack, EnemyAttack, ProjectilePlayer, ProjectileEnemy, ParryCheck
+- Physics Matrix: 아군/적/투사체/패링 체크 상호작용 최소화 설정
+- Hitbox/Hurtbox는 전용 레이어와 채널 사용
+
+13) 성능/품질
+- 풀 초기치(권장): 적 60 / 투사체 80 / 히트박스 40 / FX 40
+- 컬링/LOD: 원거리 적 로직 틱 절반, 렌더 LOD 간소화
+- GC 제로화: Update 내 new 금지, 공용 버퍼, 구조체 이벤트 페이로드 최소화
+
+14) 디버그/도구
+- 디버그 HUD: 패링 타이머/현재 창/최근 결과, 웨이브/적 카운트
+- 단축키: K(레벨업), B(보스), L(타임슬로우), N(웨이브 스킵)
+- 로그: 패링 성공률, 보스 패턴별 성공률, 평균 FPS/피크 적 수
+
+15) 빌드/게이트
+- 게이트: M1(루프 동작) → M2(패링 확립) → M3(보스/카운터) → M4(성능/빌드)
+- 품질: URP Forward+ 설정, 60fps 기준, 타임슬로우 중 UI 정상
+
+16) 의존성 규칙
+- MonoBehaviour 간 직접 순환 참조 금지. 서비스는 ServiceLocator 통해 취득
+- UI는 Gameplay를 구독만, 제어하지 않음. FX는 이벤트만 듣고 재생
+
+17) 확장 포인트
+- Skills: ISkill/SkillDefinition 확장으로 추가 용이
+- 적/보스: AttackPattern/BossPattern 추가로 데이터 확장
+- 플랫폼: Addressables로 리소스 로딩 분리 가능
+

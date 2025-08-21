@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3c10176470778be4dade8ee60334e66b, type: 3}
+  m_Name: Active_ChainSeeker
+  m_EditorClassIdentifier: 
+  itemId: ChainSeeker
+  displayName: 체인 시커
+  description: 적들을 연결하는 체인 라이트닝을 발사합니다. 레벨업 시 데미지 +26%, 범위 +15%, 쿨다운 -10%
+  icon: {fileID: 21300000, guid: 46698f7b325f55b41b8e09e530afabed, type: 3}
+  maxLevel: 7
+  rarity: 0
+  baseDamage: 18
+  baseCooldown: 1.4
+  baseRange: 8
+  damageMulPerLevel: [0.26, 0.26, 0.26, 0.26, 0.26, 0.26, 0.26]
+  radiusMulPerLevel: [0.15, 0.15, 0.15, 0.15, 0.15, 0.15, 0.15]
+  cooldownMulPerLevel: [-0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1]
+  runnerId: ChainSeeker

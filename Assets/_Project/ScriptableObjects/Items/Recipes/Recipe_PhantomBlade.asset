@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8bae90620261c547864bf749e9289a1, type: 3}
+  m_Name: Recipe_PhantomBlade
+  m_EditorClassIdentifier: 
+  requiresActiveId: SwordSlash
+  requiresPassiveId: SpeedUp
+  resultCompositeId: PhantomBlade
+  recipeName: 팬텀 블레이드 레시피
+  description: 소드 슬래시와 스피드 업을 조합하여 투명한 검으로 빠르게 베어냅니다.
+  icon: {fileID: 0}
+  rarity: 1

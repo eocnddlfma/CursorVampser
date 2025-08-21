@@ -1,0 +1,72 @@
+프로젝트 계획서: 패링 나이츠 (Unity 6.1)
+
+1) 개요
+- 제목: 패링 나이츠
+- 장르: 3D 탑다운 뱀서라이크 + 타이밍 패링
+- 목표: 뱀서라이크 코어 루프 + 타이밍 패링으로 보스/정예 전투 몰입 강화(MVP 10~12분 세션)
+
+2) 성공 기준
+- 60fps(100+ 적 동시), 3회 내 보스 격파 가능, 세션 중 크래시 0건, 패링 재미 명확
+
+3) 범위(스코프)
+- 맵 1, 일반 3종(근접/대시/투척) + 정예 1 + 보스 1(3패턴)
+- 자동 스킬 3종(궤도/파동/투사체), 패링/가드 1종
+- 진행: 10~12분, 2분마다 웨이브 강화, 8분 보스
+- UI: HP/XP/레벨업(3중1), 보스 HP바, 패링 피드백 링
+- 아트/오디오: 프리미티브/무료 애셋, 최소 FX/SFX
+
+4) 핵심 시스템 요약
+- 코어 루프: 이동→몰이→자동스킬→XP→레벨업/업글→정예/보스(패링)→생존
+- 패링: 퍼펙트 0.2s 무효+반격+0.1s 슬로우(0.2x) / 가드 +0.5s, 피해 70% 경감, 0.2s 둔화 / 쿨다운 0.7s / 전방 100도, 2.5m
+- 보스 패턴: 지면강타(전조 0.9s/스턴 1.5s), 돌진베기(0.5s/카운터 대미지), 부채꼴 난사(일부 반사)
+
+5) 기술 스택(Unity 6.1)
+- URP(Forward+), New Input System, Cinemachine, NavMesh, Object Pool, ScriptableObject
+- Optional: Addressables, Timeline(보스 인트로만)
+
+6) 코드/아키텍처 계획
+- 폴더/asmdef: Assets/_Project/{Scripts/Runtime, Scripts/Editor, ScriptableObjects, Prefabs, Art, Audio, FX, UI, Scenes}; asmdef: Project.Runtime, Project.Editor
+- 네임스페이스: Project.Core, Project.Player, Project.Combat, Project.Enemies, Project.Skills, Project.Progression, Project.FX, Project.UI
+- 주요 클래스: GameManager, WaveManager, Spawner, PlayerController, ParryController, HealthComponent, EnemyBase(+MeleeChaser/Dasher/Thrower/Elite), BossController, AttackTelegraph, AutoSkillSystem(+SkillInstance), Projectile/Hitbox/Hurtbox, LevelUpSystem(+UpgradePickerUI), VFXManager/SFXManager
+- 이벤트: OnTelegraphStarted, OnParryWindow, OnHitFrame, OnParryResult, OnLevelUp
+
+7) 데이터 모델(ScriptableObject)
+- SkillDefinition, EnemyDefinition, BossPattern, WaveDefinition, UpgradeDefinition
+
+8) 레이어/태그/씬
+- Layers: Player, Enemy, PlayerAttack, EnemyAttack, ProjectilePlayer, ProjectileEnemy, ParryCheck
+- Tags: Player, Enemy, Boss, XpOrb
+- 씬: Boot → Game_Arena(루트: GameManager, WaveManager, Spawner, Player, UI_Root, FXRoot)
+
+9) 일정(1주, MVP)
+- Day1: 프로젝트 세팅/이동/카메라, 레이어/태그/물리, NavMesh
+- Day2: EnemyBase+3종, Spawner/Wave, XP/LevelUp(임시 UI)
+- Day3: 자동 스킬 3종, SkillDefinition/업글 라인
+- Day4: 패링/가드, 전방 콘/타이밍, AttackTelegraph 연동, 피드백(VFX/SFX/슬로우/셰이크)
+- Day5: 정예/보스 3패턴, 전조 시각화, 보스 HP바
+- Day6: 밸런스/최적화(풀링/그룹업데이트/GC), UI/사운드 정리
+- Day7: QA/빌드, 10~12분 세션 완주, Windows 빌드
+
+10) 마일스톤/게이트
+- M1(D2): 플레이/적/스폰/레벨업 루프 동작
+- M2(D4): 패링/가드 판정+피드백 확립
+- M3(D5): 보스 3패턴+카운터 완성
+- M4(D7): 성능/밸런스/빌드 통과
+
+11) 테스트 체크리스트
+- 기능: 이동/카메라/벽, 스킬3종, 패링(퍼펙트/가드/실패, 방향/거리/쿨/피해), 정예/보스 전조/히트/카운터, 레벨업 3중1
+- 성능: 100+ 적 60fps, 풀링/GC 확인
+- UX: 패링 링, 전조 Decal/사운드
+- 빌드: Windows 빌드 성공, 첫 실행 안정
+
+12) 리스크/대응
+- 패링 판정 난이도: 전조 이벤트+전방 콘+슬로우
+- 다수 적 최적화: 그룹 업데이트/풀링
+- 밸런스 피로감: 패턴 리듬/업그레이드 성장감
+
+13) 메트릭(내부)
+- 패링 성공률/퍼펙트:가드 비율, 보스 패턴별 성공률, 평균 FPS/피크 적 수/GC 스파이크
+
+14) 산출물
+- Windows 실행 파일, 리포지토리 구조/씬/스크립트, ScriptableObject 샘플, 초기 밸런스 값, 간단 플레이 가이드
+

@@ -1,0 +1,173 @@
+패링 나이츠 – 전체 아키텍처 v2 (상속 구조 포함)
+
+1) 설계 원칙
+- 단방향 의존: Core/Infra → Systems(Combat/Skills/Progression) → Features(Player/Enemies) → FX/UI
+- 상속은 "행동 패밀리" 공통 로직에만, 나머지는 조합(컴포넌트) 우선
+- 데이터 주도(ScriptableObject), 이벤트 중심(전조/패링/히트/레벨업), 풀링 우선, 그룹 업데이트
+
+2) 상속 트리(요약)
+- Core
+  - Bootstrapper : MonoBehaviour
+  - GameManager : MonoBehaviour
+  - WaveManager : MonoBehaviour
+  - TickBus : MonoBehaviour, ITickBus
+  - ServiceLocator, ConfigRepository(컴포지션)
+- Infrastructure
+  - PoolManager : MonoBehaviour
+  - ObjectPool<T> : IPool<T>
+- Agent/Character
+  - AgentBase : MonoBehaviour, IHealth, ITickable
+    - PlayerAgent : AgentBase
+      - PlayerController : MonoBehaviour
+      - ParryController : MonoBehaviour, IParryInputSink
+      - AutoSkillSystem : MonoBehaviour
+    - EnemyBase : AgentBase
+      - MeleeChaser : EnemyBase
+      - Dasher : EnemyBase
+      - Thrower : EnemyBase
+      - Elite : EnemyBase
+      - BossController : EnemyBase, IBoss
+- Combat
+  - HealthComponent : MonoBehaviour, IHealth
+  - HurtboxBase : MonoBehaviour, IHurtbox
+    - DamageableHurtbox : HurtboxBase
+  - HitboxBase : MonoBehaviour, IHitbox
+    - MeleeHitbox : HitboxBase
+    - AreaHitbox : HitboxBase
+  - TelegraphAttackBase : MonoBehaviour, IParryableAttack
+    - TelegraphMelee : TelegraphAttackBase
+    - TelegraphDash : TelegraphAttackBase
+    - TelegraphAoE : TelegraphAttackBase
+    - TelegraphProjectileVolley : TelegraphAttackBase
+  - ProjectileBase : MonoBehaviour, IDamageSource, ITickable
+    - HomingProjectile : ProjectileBase
+    - PierceProjectile : ProjectileBase
+    - ReflectableProjectile : ProjectileBase, IReflectable
+- Skills
+  - SkillInstance (abstract) : ISkill
+    - OrbitalBladeSkill : SkillInstance
+    - NovaPulseSkill : SkillInstance
+    - ArcBarrageSkill : SkillInstance
+    - ChainSeekerSkill : SkillInstance
+    - SentinelOrbSkill : SkillInstance
+    - GravityWellSkill : SkillInstance
+  - SkillTargeting : 유틸(정적/컴포지션)
+- Progression
+  - LevelUpSystem : MonoBehaviour
+  - UpgradeApplier : MonoBehaviour
+- UI
+  - HUD : MonoBehaviour
+  - ParryRingUI : MonoBehaviour
+  - BossBar : MonoBehaviour
+  - UpgradePickerUI : MonoBehaviour
+- FX
+  - VFXManager : MonoBehaviour
+  - SFXManager : MonoBehaviour
+  - CameraShake : MonoBehaviour
+
+3) 인터페이스(핵심)
+```csharp
+public interface ITickable { void Tick(float dt); }
+public interface IFixedTickable { void FixedTick(float fdt); }
+public interface ITickBus { void Register(ITickable t); void Unregister(ITickable t); }
+
+public enum DamageType { Melee, Ranged, Boss }
+public interface IHealth {
+  float Current { get; }
+  float Max { get; }
+  bool IsInvulnerable { get; }
+  void ApplyDamage(float amount, DamageType type, Vector3 hitPoint);
+}
+
+public interface IHitbox { Transform Owner { get; } }
+public interface IHurtbox { Transform Owner { get; } }
+public interface IDamageSource { float Damage { get; } DamageType Type { get; } }
+
+public enum ParryResult { Perfect, Guard, Fail }
+public readonly struct ParryWindow { public readonly float start, perfectEnd, guardEnd; }
+public interface IParryableAttack {
+  event Action OnTelegraphStarted;
+  event Action<ParryWindow> OnParryWindow;
+  event Action OnHitFrame;
+  bool IsInFrontOf(Transform defender, float fovDeg, float maxDist);
+  void ResolveParry(ParryResult result);
+}
+
+public interface IBoss { void EnterPhase(int phaseIndex); }
+public interface IParryInputSink { bool IsParryRequestedThisFrame { get; } }
+public interface IPoolable { void OnSpawned(); void OnDespawned(); }
+```
+
+4) Agent 계층(상세)
+- AgentBase
+  - 구성: CharacterController/NavMeshAgent(선택), HealthComponent, Hurtbox
+  - 상태: Idle/Move/Attack/Hit/Dead (간단 FSM: State 객체는 조합)
+  - 입력/AI에 의해 이동 벡터 산출 → MovementModifiers(경사 nudge) → 이동 적용
+- PlayerAgent
+  - PlayerController(입력 처리), ParryController, AutoSkillSystem 소유
+  - ParryController는 `IParryInputSink`(버튼 탭)와 AttackTelegraph 이벤트를 구독
+- EnemyBase
+  - NavMesh 추적, TelegraphAttackBase 파생 컴포넌트로 공격 실행, 사망 시 XP 드롭
+- BossController
+  - AttackPattern 시퀀서: 전조→패링창→히트 프레임; 패링 결과에 따라 스턴/카운터/패턴 캔슬
+
+5) Combat 계층(상세)
+- TelegraphAttackBase
+  - AttackPattern(So) 참조, 이벤트 발행(전조/패링창/히트), 히트 프레임에 Hitbox 활성화
+  - ResolveParry에서 각 파생의 카운터 처리(스턴/반사/대미지)
+- Hitbox/Hurtbox
+  - 전용 레이어 충돌, OnTriggerEnter에서 Hurtbox→IHealth로 피해 전달
+- ProjectileBase
+  - Tick으로 이동/수명, 충돌 시 IDamageSource로 처리. 풀링 반환(IPoolable)
+
+6) Skills 계층(상세)
+- SkillInstance(abstract)
+  - 필드: SkillDefinition def, float cooldown, float timer, int level
+  - 템플릿 메서드: Tick(dt)→(timer 감소)→Ready 시 Fire(); Fire 내부에서 발사/소환/적용
+  - LevelUp(newLevel)에서 def.levelCurves/증가치를 반영
+- 각 파생 구현 포인트
+  - OrbitalBlade: 오비탈 오브젝트 풀링/회전 속도/반경 반영, 히트 레이트 제한
+  - NovaPulse: AreaHitbox 풀링, 넉백/보정
+  - ArcBarrage: ProjectileBase 풀링 생성, 스프레드/관통 설정
+  - ChainSeeker: 근접 타깃 탐색 후 연쇄(반경 내 N-hop)
+  - SentinelOrb: 드론 엔티티 소환, 내부 발사 주기 관리
+  - GravityWell: 필드 프리팹 소환, 도트/슬로우 틱
+
+7) 데이터(So) 계층
+- SkillDefinition, EnemyDefinition, AttackPattern, BossPattern, WaveDefinition, UpgradeDefinition
+- Settings So: ParrySettings, MovementSettings(경사), PoolSettings, CameraShakeSettings
+- ConfigRepository가 초기 참조를 보관(Inspector 주입 또는 주소 기반)
+
+8) 업데이트/오케스트레이션
+- TickBus 순서: Input → Player/Parry → Skills → Enemies → Projectiles/Hitboxes → Spawner/Wave → FX/UI
+- 그룹 업데이트: EnemyGroupUpdater가 활성 적의 25%씩 라운드 로빈 Tick
+- 타임슬로우: Time.timeScale=0.2(0.1s); UI/크로스헤어는 Unscaled
+
+9) 이벤트 흐름(패링 예)
+1) TelegraphAttackBase: OnTelegraphStarted → OnParryWindow(window) → OnHitFrame
+2) ParryController: 입력 시 현재 창과 전방 콘/거리 일치 검사, ResolveParry 호출
+3) HealthComponent: 피해 무효/경감/적용, BossController: 카운터/스턴 처리
+4) FX/UI: ParryRing/VFX/SFX/CameraShake 재생
+
+10) 의존 규칙
+- MonoBehaviour 간 직접 순환 금지. 서비스(풀/설정/효과)는 ServiceLocator 통해 획득
+- UI/FX는 Gameplay를 구독만 하고 제어하지 않음
+- Skills는 PlayerAgent 소유. 투사체/필드는 PoolManager 경유
+
+11) 확장 가이드(상속 vs 조합)
+- 상속 사용
+  - 동일 라이프사이클/이벤트 프로토콜을 공유하는 패밀리(EnemyBase, SkillInstance, TelegraphAttackBase)
+- 조합 사용
+  - 개별 행동/효과(넉백, 경사 보정, 셰이크, 버프/디버프)는 별도 컴포넌트로 주입/부착
+
+12) 테스트/모킹 포인트
+- IParryableAttack 가짜 공격으로 타이밍 경계 테스트(±20ms)
+- ProjectileBase 가짜 충돌 모킹으로 관통/반사 케이스
+- SkillInstance 더미 타깃팅으로 쿨다운/레벨업 검증
+
+13) 빌드/성능
+- 풀 초기치: Enemy 60 / Projectile 80 / Hitbox 40 / FX 40, 2배 지수 확장 상한
+- 성능 예산 분배: AI/물리/스킬/FX/렌더, 원거리 적 로직 틱 절반
+- GC 제로 목표: Update 내 new 금지, 구조체/StaticBuffer 재사용
+
+

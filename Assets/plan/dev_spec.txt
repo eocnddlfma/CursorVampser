@@ -1,0 +1,133 @@
+패링 나이츠 개발명세서 (요약)
+
+1) 문서 목적
+- 아키텍처/시스템/코드 구조를 요약해 일관된 구현 기준 제공(MVP 1주)
+
+2) 프로젝트/플랫폼
+- 엔진: Unity 6.1 (URP Forward+), Windows 대상
+- 입력: New Input System, 카메라: Cinemachine, 네비: NavMesh
+- 데이터: ScriptableObject, 풀링: 커스텀 오브젝트 풀
+
+3) 디렉터리/어셈블리
+- Assets/_Project/
+  - Scripts/Runtime (asmdef: Project.Runtime)
+  - Scripts/Editor  (asmdef: Project.Editor)
+  - ScriptableObjects, Prefabs, Art, Audio, FX, UI, Scenes
+
+4) 네임스페이스
+- Project.Core, Project.Player, Project.Combat, Project.Enemies, Project.Skills,
+  Project.Progression, Project.FX, Project.UI
+
+5) 핵심 시스템 개요
+- GameManager(Core): 게임 상태/타이머/웨이브/보스 소환
+- WaveManager/Core + Spawner: 웨이브 곡선/스폰 테이블/정예·보스 타이밍
+- PlayerController(Player): 이동/회전/FSM(Idle/Move/Parry/Hit/Dead)
+- ParryController(Combat): 패링 타이밍창/쿨다운/전방 콘 검사/결과 브로드캐스트
+- HealthComponent(Combat): HP/피해/무적/스턴/넉백 처리
+- EnemyBase(+Melee/Dasher/Thrower/Elite)(Enemies): 추적/공격/전조 송출
+- BossController(Enemies): 패턴 스케줄/전조/히트 프레임/카운터 처리
+- AttackTelegraph(Combat): 전조→패링 창→히트 프레임 이벤트 허브
+- AutoSkillSystem(Skills): 슬롯/쿨다운/타겟/발동, SkillInstance 수명주기
+- Projectile/Hitbox/Hurtbox(Combat): 충돌/대미지/레이어 분리/풀링
+- LevelUpSystem + UpgradePickerUI(Progression/UI): XP/레벨업/업글 3중1
+- VFXManager/SFXManager(FX): 결과별 프리셋 재생(패링 성공/실패, 보스 전조 등)
+
+6) 클래스 책임 요약
+- 단방향 의존 권장: Core → Player/Enemies/Skills → FX/UI
+- 이벤트 구독은 생성 시 등록, OnDestroy 시 해제. 전역 버스 지양
+
+7) 인터페이스/이벤트 (요지)
+```csharp
+namespace Project.Combat {
+  public interface IHealth {
+    float Current { get; }
+    float Max { get; }
+    void ApplyDamage(float amount, DamageType type, Vector3 hitPoint);
+    bool IsInvulnerable { get; }
+  }
+
+  public enum ParryResult { Perfect, Guard, Fail }
+
+  public readonly struct ParryWindow {
+    public readonly float start;
+    public readonly float perfectEnd;
+    public readonly float guardEnd;
+  }
+
+  public interface IParryableAttack {
+    event Action<ParryWindow> OnParryWindow; // 전조 후 패링 가능 시간 범위
+    event Action OnHitFrame;                 // 피해 적용 시점
+    bool IsInFrontOf(Transform defender, float fovDeg, float maxDist);
+    void ResolveParry(ParryResult result);
+  }
+}
+```
+
+```csharp
+namespace Project.Skills {
+  public interface ISkill {
+    void Initialize(SkillDefinition def, AutoSkillContext ctx);
+    void Tick(float dt);
+    void LevelUp(int newLevel);
+  }
+}
+```
+
+8) 데이터 스키마(필드 확정 요약)
+- SkillDefinition: id, baseCooldown, baseDamage, range, prefab(s), levelCurves(쿨/피해/개수/사거리)
+- EnemyDefinition: id, maxHp, moveSpeed, attacks[list], xpDrop
+- AttackPattern: id, telegraphTime, parryable, parryOffsetStart/End, guardOffsetEnd,
+  hitTime, damage, knockback, hitboxShape/size, vfxId, sfxId
+- BossPattern: AttackPattern + onParryPerfect/Guard(스턴/카운터/패턴캔슬)
+- WaveDefinition: time→spawnTable, maxAlive, eliteChance, bossSpawnTime
+- UpgradeDefinition: statType, perLevelValue, maxLevel, stackingRule(add/mul/cap)
+
+9) 패링/가드 규칙(구현 기준값)
+- 타이밍: Perfect 0.2s, Guard 추가 0.5s, 쿨다운 0.7s
+- 공간: 전방 100°, 거리 2.5m(공격/수비자 기준 모두 검증)
+- 우선순위: 보스 > 정예 > 일반 > 투사체(동시 충돌 시)
+- 결과: Perfect(무효+카운터/스턴+타임슬로우 0.2x 0.1s), Guard(피해 30%만, 이동 둔화 0.2s), Fail(전피해+넉백)
+- 특수: 다단히트는 첫 히트만 패링 가능, 지속형 DOT 패링 불가, 반사 투사체는 팀/레이어 전환
+
+10) 자동 스킬 3종(요약 수치)
+- 궤도형: 반경 2.0m, 속도 360°/s, 기본 2개, 히트간격 0.2s, 적당 1히트/틱
+- 파동형: 주기 1.2s, 반경 3.0m, 동시 타격 8, 넉백 소
+- 투사체형: 속도 16m/s, 수명 2.5s, 관통 1, 타깃 최근접, 스프레드 ±10°
+- 업그레이드: 쿨다운 -8%/레벨, 피해 +15%/레벨, 사거리 +10%/레벨(상한 정의)
+
+11) 진행/웨이브/XP (요약)
+- 2분마다 스폰량 +20%, 적 이동속도 +5%, 동시 생존 최대 120
+- 보스 t=8:00 소환, 플레이어 주변 최소 스폰 거리 10m 확보
+- XP 필요량 곡선: 시작 100, 레벨마다 +25% 가중(예: ceil(prev*1.25))
+
+12) 업데이트 정책
+- Player/Parry/Skills: Update(타임스케일 영향), Teleport/물리 넉백: FixedUpdate
+- AI: 그룹 분할 업데이트(예: 적의 25%만 프레임마다)
+- 타임슬로우: Time.timeScale=0.2, UnscaledTime 기반 UI/이펙트 유지
+
+13) 성능/최적화
+- 풀 초기 수량: 적 60, 투사체 80, 히트박스 40, FX 40 (확장 시 2배 지수 증가, 상한 있음)
+- 컬링 거리/간소화: 원거리 적 AI 틱 절반, 렌더 LOD 간단화
+- GC: Update 내 new 금지, 공용 리스트/버퍼 재사용
+
+14) 코드 규칙(요약)
+- 명명: 의미 있는 전체 단어, 약어 지양, 공개 API 타입 명시
+- 제어: 가드 클로즈, 에러/엣지 우선 처리, 중첩 2~3레벨 제한
+- 코멘트: 왜(Why) 중심, TODO 금지(즉시 구현/티켓화)
+
+15) 테스트 포인트
+- 패링: 타이밍 경계값(±20ms), 전방 경계(±5°), 거리 경계(±0.1m)
+- 보스: 각 패턴 전조→패링창→히트 타임시트 일치
+- 스킬: 쿨다운/타깃/범위/업그레이드 반영
+- 웨이브: 2분 강화/상한/보스 소환 시점
+- 성능: 100+ 적 60fps 유지, 할당 0B/frame 목표
+
+16) 오픈 이슈(결정 필요)
+- 퍼펙트 성공 보상: 카운터 대미지 vs 광역 스턴 가중치(혼합 비율)
+- 가드 칩데미지 허용 여부(가드 성공 시 일정 비율 HP 소모)
+- 투사체 반사 각도: 단순 반사 vs 조준 반사(마우스 방향)
+
+부록) 레이어/태그
+- Layers: Player, Enemy, PlayerAttack, EnemyAttack, ProjectilePlayer, ProjectileEnemy, ParryCheck
+- Tags: Player, Enemy, Boss, XpOrb
+

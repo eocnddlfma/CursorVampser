@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e8bae90620261c547864bf749e9289a1, type: 3}
+  m_Name: Recipe_BuzzsawOrbit
+  m_EditorClassIdentifier: 
+  requiresActiveId: OrbitalBlade
+  requiresPassiveId: DamageUp
+  resultCompositeId: BuzzsawOrbit
+  recipeName: 버즈쏘 오빗 레시피
+  description: 궤도 블레이드와 데미지 업을 조합하여 강화된 톱날을 만듭니다.
+  icon: {fileID: 0}
+  rarity: 1

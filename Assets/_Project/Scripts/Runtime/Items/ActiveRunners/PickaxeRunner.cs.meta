@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: b3c6b141fe20a764fa84454a5647afd1
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - _pickaxePrefab: {fileID: 3201729094970075557, guid: f30f663a95cf932479dd1763dd3805ca, type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 

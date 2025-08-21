@@ -1,0 +1,132 @@
+패링 나이츠 – 개발 명세서 v2 (요약 기반 구현 가이드)
+
+0) 목적
+- 스펙 v2를 실제 구현으로 연결하는 아키텍처/데이터/시그니처/업데이트/테스트 기준 제공
+
+1) 디렉터리/어셈블리/네임스페이스
+- Assets/_Project/
+  - Scripts/Runtime (asmdef: Project.Runtime)
+  - Scripts/Editor  (asmdef: Project.Editor)
+  - ScriptableObjects, Prefabs, Art, Audio, FX, UI, Scenes
+- Namespaces: Project.Core, Project.Player, Project.Combat, Project.Enemies, Project.Skills,
+              Project.Progression, Project.FX, Project.UI
+
+2) 주요 클래스 책임
+- GameManager(Core): 게임 상태/세션 타이머/웨이브 게이트/보스 소환
+- WaveManager(Core) + Spawner: 시간→스폰 테이블, 동시 생존 상한, 정예/보스 타이밍
+- PlayerController(Player): 입력/이동/회전/FSM(Idle/Move/Parry/Hit/Dead)
+- ParryController(Combat): 패링 타이밍창/쿨다운/전방 콘 판정, 결과 브로드캐스트
+- HealthComponent(Combat): HP/피해/무적/스턴/넉백 파이프라인
+- EnemyBase/파생(Enemies): 추적/공격/전조 이벤트 송출, 사망 시 XP 드롭
+- BossController(Enemies): 패턴 타임시트(전조→패링창→히트), 카운터/스턴 처리
+- AttackTelegraph(Combat): 전조/패링창/히트 프레임 이벤트 허브
+- AutoSkillSystem(Skills): 슬롯/쿨다운/타깃/발동, SkillInstance 수명주기
+- Projectile/Hitbox/Hurtbox(Combat): 충돌/대미지, 레이어 분리, 풀링
+- LevelUpSystem + UpgradePickerUI: XP/레벨업/3중1 선택
+- VFXManager/SFXManager(FX): 결과별 프리셋 재생(패링 성공/실패, 전조 등)
+
+3) 인터페이스/시그니처(요지)
+```csharp
+namespace Project.Combat {
+  public enum DamageType { Melee, Ranged, Boss }
+  public interface IHealth {
+    float Current { get; }
+    float Max { get; }
+    bool IsInvulnerable { get; }
+    void ApplyDamage(float amount, DamageType type, Vector3 hitPoint);
+  }
+
+  public enum ParryResult { Perfect, Guard, Fail }
+  public readonly struct ParryWindow {
+    public readonly float start, perfectEnd, guardEnd;
+  }
+  public interface IParryableAttack {
+    event Action OnTelegraphStarted;
+    event Action<ParryWindow> OnParryWindow; // 패링 가능 범위
+    event Action OnHitFrame;                 // 피해 적용 시점
+    bool IsInFrontOf(Transform defender, float fovDeg, float maxDist);
+    void ResolveParry(ParryResult result);
+  }
+}
+
+namespace Project.Skills {
+  public interface ISkill {
+    void Initialize(SkillDefinition def, AutoSkillContext ctx);
+    void Tick(float dt);
+    void LevelUp(int newLevel);
+  }
+}
+```
+
+4) 데이터 스키마(ScriptableObject)
+- SkillDefinition: id, baseCooldown, baseDamage, range, prefab(s), levelCurves(쿨/피해/개수/사거리)
+- EnemyDefinition: id, maxHp, moveSpeed, attacks[list], xpDrop
+- AttackPattern: id, telegraphTime, parryable, parryOffsetStart/End, guardOffsetEnd,
+                 hitTime, damage, knockback, hitboxShape/size, vfxId, sfxId
+- BossPattern: AttackPattern + onParryPerfect(stun/counter) / onGuard(reduce)
+- WaveDefinition: time→spawnTable, maxAlive, eliteChance, bossSpawnTime
+- UpgradeDefinition: statType, perLevelValue, maxLevel, stackingRule(add/mul/cap)
+
+5) 시스템 알고리즘 핵심
+- 패링: 입력 시 상태머신(Perfect→Guard→Cooldown). 공격자는 전조→패링창→히트 이벤트 발행.
+  현재 창 + 전방 콘(100°) + 거리(2.5m) 일치 시 결과 결정. Perfect는 피해 무효+반격/스턴+슬로우.
+  - 스턴 비중 확대: Perfect 시 대상 스턴(일반 0.8s/정예 1.2s/보스 1.5s), 스턴 중 받는 피해 ×3.
+- 자동 스킬: 각 SkillInstance가 쿨다운/타깃/발동 관리. 공통 Tick(dt) 호출.
+- 투사체: 충돌 시 대미지/관통/반사(태그 기반) 처리. 풀링 사용.
+- 웨이브: 세션 타이머 기반 곡선(2분 주기 강화). 동시 생존 상한 120 유지.
+- XP/레벨: 오브 드롭→플레이어 흡착→레벨업 시 옵션 3중1.
+- 경사 보정(간단형): 이동 벡터에 slopeNudge(수평 투영) 가산. 패링 중 0.5배.
+
+6) 업데이트/타임/카메라
+- Update: 입력/패링/스킬/AI 대부분. FixedUpdate: 넉백/물리 이동 사용 시만.
+- 타임슬로우: Time.timeScale=0.2 (0.1s). UI/크로스헤어는 Unscaled 유지.
+- 카메라: Cinemachine Follow/LookAt, 셰이크는 임계치별 프리셋 재생.
+
+7) 성능/최적화
+- 풀 초기치(권장): 적 60 / 투사체 80 / 히트박스 40 / FX 40. 확장 시 2배, 상한.
+ - 사용자 요청에 따라 초기 풀 수량을 넉넉히: Enemy 120 / Projectile 200 / Hitbox 100 / FX 120
+- 그룹 업데이트: 적의 25%만 프레임마다 Tick.
+- GC 절감: Update 내 new 금지, 공용 버퍼 재사용.
+
+8) 테스트 체크리스트(핵심)
+- 패링 경계값: 시간(±20ms), 각도(±5°), 거리(±0.1m)
+- 보스 타임시트: 전조→패링창→히트 정확도
+- 스킬: 쿨다운/타깃/업그레이드 반영
+- 웨이브: 2분 강화/동시 상한/보스 t=8:00 소환
+- 성능: 100+ 적 60fps, 프리즈/크래시 0
+
+9) 일정(요약 1주)
+- D1: 프로젝트/레이어/카메라/이동. NavMesh. 입력.
+- D2: EnemyBase+3종, Spawner/Wave, XP/LevelUp(임시 UI).
+- D3: 자동 스킬 3종, 업그레이드 2레벨 라인.
+- D4: 패링/가드, 타임슬로우/셰이크/VFX/SFX.
+- D5: 정예/보스 3패턴, 전조/카운터, 보스 HP바.
+- D6: 밸런스/풀링/그룹 업데이트, UI 사운드 정리.
+- D7: QA/빌드/성능 확인.
+
+10) 오픈 결정사항
+- Perfect 보상 비중(카운터 대미지 vs 스턴), 가드 칩데미지 여부, 투사체 반사 각도(단순/조준)
+
+11) 코드 규칙
+- 의미 있는 명명, 공개 API 타입 명시, 가드 클로즈, Why 중심 코멘트, TODO 금지.
+
+12) 자동 스킬 6종(구현 가이드)
+- OrbitalBladeSkill (궤도)
+  - 상시 회전, 히트간격 0.2s/타깃, 피해 8. 레벨업: 피해/개수/반경/속도 순차 적용
+  - 패링 시 3초간 타겟당 히트 상한 +1
+- NovaPulseSkill (파동)
+  - 쿨다운 1.2s, 반경 3.0m, 피해 40, 넉백 소. 레벨업: 피해/반경/쿨다운
+  - 퍼펙트 시 즉시 1회 추가 발동
+- ArcBarrageSkill (부채꼴 투사체)
+  - 3발 ±10°, 피해 12/발, 속도 16m/s, 관통 1, 쿨다운 0.8s. 레벨업: 피해/탄수/쿨/관통
+  - 퍼펙트 후 다음 1회 탄수 +50%
+- ChainSeekerSkill (연쇄)
+  - 30→70%→49%… 최대 4명, 체인 4m, 사거리 8m, 쿨 1.5s. 레벨업: 피해/체인/사거리/쿨
+  - 가드 성공 후 5초간 첫 타 +20%
+- SentinelOrbSkill (드론)
+  - 초당 2발, 피해 10/발, 탄속 20m/s. 레벨업: 피해/발사속도/버스트/탄속/드론수
+  - 퍼펙트 3초간 명중 추가 피해 +20%
+- GravityWellSkill (필드)
+  - 반경 2.5m, 2.0s, dps 48, 슬로우 35%, 사거리 10m, 쿨 3.5s. 레벨업: 피해/반경/지속/슬로우/쿨
+  - 퍼펙트 시 즉시 1개 스폰(쿨다운 절반 소모)
+

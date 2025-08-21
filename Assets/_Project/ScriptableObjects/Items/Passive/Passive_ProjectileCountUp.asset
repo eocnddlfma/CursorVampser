@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd17e098a0cd05f4284c066c52bd9282, type: 3}
+  m_Name: Passive_ProjectileCountUp
+  m_EditorClassIdentifier: 
+  itemId: ProjectileCountUp
+  displayName: Multi Shot
+  description: "\uBC1C\uC0AC\uB418\uB294 \uD22C\uC0AC\uCCB4 \uC218\uAC00 \uC99D\uAC00\uD569\uB2C8\uB2E4."
+  icon: {fileID: 21300000, guid: 6b316e3d35f0a824aa1f4dc9f332da77, type: 3}
+  maxLevel: 5
+  rarity: 0
+  bonuses:
+  - damageMul: 0
+    radiusMul: 0
+    cooldownMul: 0
+    moveSpeedAdd: 0
+    pickupRangeAdd: 0
+    maxHpMul: 0
+    armorAdd: 0
+    regenAdd: 0
+    attackRangeMul: 0
+    attackDistanceMul: 0
+    projectileSpeedMul: 0
+    durationMul: 0
+    projectileCountAdd: 1
+    xpGainMul: 0
+  - damageMul: 0
+    radiusMul: 0
+    cooldownMul: 0
+    moveSpeedAdd: 0
+    pickupRangeAdd: 0
+    maxHpMul: 0
+    armorAdd: 0
+    regenAdd: 0
+    attackRangeMul: 0
+    attackDistanceMul: 0
+    projectileSpeedMul: 0
+    durationMul: 0
+    projectileCountAdd: 1
+    xpGainMul: 0
+  - damageMul: 0
+    radiusMul: 0
+    cooldownMul: 0
+    moveSpeedAdd: 0
+    pickupRangeAdd: 0
+    maxHpMul: 0
+    armorAdd: 0
+    regenAdd: 0
+    attackRangeMul: 0
+    attackDistanceMul: 0
+    projectileSpeedMul: 0
+    durationMul: 0
+    projectileCountAdd: 1
+    xpGainMul: 0
+  - damageMul: 0
+    radiusMul: 0
+    cooldownMul: 0
+    moveSpeedAdd: 0
+    pickupRangeAdd: 0
+    maxHpMul: 0
+    armorAdd: 0
+    regenAdd: 0
+    attackRangeMul: 0
+    attackDistanceMul: 0
+    projectileSpeedMul: 0
+    durationMul: 0
+    projectileCountAdd: 1
+    xpGainMul: 0
+  - damageMul: 0
+    radiusMul: 0
+    cooldownMul: 0
+    moveSpeedAdd: 0
+    pickupRangeAdd: 0
+    maxHpMul: 0
+    armorAdd: 0
+    regenAdd: 0
+    attackRangeMul: 0
+    attackDistanceMul: 0
+    projectileSpeedMul: 0
+    durationMul: 0
+    projectileCountAdd: 1
+    xpGainMul: 0
